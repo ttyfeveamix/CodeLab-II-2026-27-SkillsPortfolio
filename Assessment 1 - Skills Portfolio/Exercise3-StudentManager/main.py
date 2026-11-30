@@ -2,9 +2,11 @@ import os
 import tkinter as tk
 from tkinter import messagebox
 
+# folder path and data file so it works regardless of run folder
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_FILE = os.path.join(BASE_DIR, "Resources", "studentMarks.txt")
 
+# colour palette for topbar, rows, cards and text
 BG = "#fdf6f6"
 ROW_ALT = "#f5e6e8"
 BURGUNDY = "#5c1018"
@@ -16,6 +18,7 @@ MUTED = "#6b4c52"
 LINE = "#e2c8cc"
 
 
+# load student records from Resources/studentMarks.txt (skipping first-line count)
 def load_students():
     students = []
     if not os.path.exists(DATA_FILE):
@@ -35,6 +38,7 @@ def load_students():
     return students
 
 
+# write updated student count and comma-separated records back to file
 def save_students(students):
     os.makedirs(os.path.dirname(DATA_FILE), exist_ok=True)
     with open(DATA_FILE, "w", encoding="utf-8") as f:
@@ -44,6 +48,7 @@ def save_students(students):
             f.write(f"{s['code']},{s['name']},{cw[0]},{cw[1]},{cw[2]},{s['exam']}\n")
 
 
+# score, percentage and grade helpers 
 def total_marks(s):
     return sum(s["cw"]) + s["exam"]
 
@@ -52,6 +57,7 @@ def get_pct(s):
     return (total_marks(s) / 160) * 100
 
 
+# grade boundaries
 def get_grade(pct):
     if pct >= 70:
         return "A"
@@ -72,6 +78,7 @@ class App:
         self.root.configure(bg=BG)
         self.students = load_students()
 
+        # top navigation bar
         top = tk.Frame(root, bg=BURGUNDY, padx=18, pady=12)
         top.pack(fill="x")
         tk.Label(top, text="GRADEBOOK STUDIO", bg=BURGUNDY, fg=GOLD, font=("Arial", 14, "bold")).pack(side="left", padx=(0, 20))
@@ -89,12 +96,14 @@ class App:
                 relief="flat", bd=0, padx=12, pady=6, font=("Arial", 9, "bold"), cursor="hand2"
             ).pack(side="left", padx=3)
 
+        # summary bar for student count and class average
         stats = tk.Frame(root, bg="#f8ecee", padx=18, pady=7, highlightbackground=LINE, highlightthickness=1)
         stats.pack(fill="x")
         self.stats_lbl = tk.Label(stats, text="", bg="#f8ecee", fg=TEXT, font=("Arial", 9, "bold"))
         self.stats_lbl.pack(side="left")
         self.update_stats()
 
+        # main view container and bottom status bar
         self.body = tk.Frame(root, bg=BG, padx=22, pady=16)
         self.body.pack(fill="both", expand=True)
 
@@ -103,15 +112,18 @@ class App:
 
         self.show_roster()
 
+    # clear current body widgets before rendering a view
     def clear(self):
         for w in self.body.winfo_children():
             w.destroy()
 
+    # refresh total student count and average percentage
     def update_stats(self):
         n = len(self.students)
         avg = sum(get_pct(s) for s in self.students) / n if n else 0
         self.stats_lbl.config(text=f"STUDENTS: {n}     |     AVERAGE: {avg:.1f}%")
 
+    # render full mark breakdown for a single student inside parent frame
     def show_details(self, parent, s, tag=None):
         for w in parent.winfo_children():
             w.destroy()
@@ -140,6 +152,7 @@ class App:
             tk.Label(r, text=k + ":", width=14, anchor="w", bg=BG, fg=MUTED, font=("Arial", 10, "bold")).pack(side="left")
             tk.Label(r, text=v, anchor="w", bg=BG, fg=TEXT, font=("Arial", 10, "bold")).pack(side="left")
 
+    # roster view with live search filter and side details panel
     def show_roster(self):
         self.clear()
         head = tk.Frame(self.body, bg=BG)
@@ -168,6 +181,7 @@ class App:
         list_box = tk.Frame(left, bg=BG)
         list_box.pack(fill="both", expand=True)
 
+        # rebuild filtered rows and update details panel on search or click
         def refresh(*_):
             for w in list_box.winfo_children():
                 w.destroy()
@@ -200,6 +214,7 @@ class App:
         q_var.trace_add("write", refresh)
         refresh()
 
+    # side-by-side view for highest and lowest total scorers
     def show_scorers(self):
         self.clear()
         tk.Label(self.body, text="Scorers", bg=BG, fg=TEXT, font=("Arial", 16, "bold")).pack(anchor="w", pady=(0, 10))
@@ -217,6 +232,7 @@ class App:
         self.show_details(left, max(self.students, key=total_marks), "Top Score")
         self.show_details(right, min(self.students, key=total_marks), "Lowest Score")
 
+    # sortable table view by metric and asc/desc direction
     def show_sort(self):
         self.clear()
         tk.Label(self.body, text="Sort Records", bg=BG, fg=TEXT, font=("Arial", 16, "bold")).pack(anchor="w", pady=(0, 10))
@@ -234,6 +250,7 @@ class App:
         rows_box = tk.Frame(self.body, bg=BG)
         rows_box.pack(fill="both", expand=True)
 
+        # re-sort records and redraw alternating rows
         def draw_sorted():
             for w in rows_box.winfo_children():
                 w.destroy()
@@ -272,6 +289,7 @@ class App:
 
         draw_sorted()
 
+    # form view to validate and append a new student record
     def show_add(self):
         self.clear()
         tk.Label(self.body, text="Add Student", bg=BG, fg=TEXT, font=("Arial", 16, "bold")).pack(anchor="w", pady=(0, 10))
@@ -293,6 +311,7 @@ class App:
             e.grid(row=idx, column=1, pady=5)
             entries.append(e)
 
+        # validate code, name and mark bounds before saving to disk
         def save_new():
             try:
                 code = int(entries[0].get().strip())
@@ -324,6 +343,7 @@ class App:
         ).grid(row=len(fields), column=1, sticky="e", pady=(12, 0))
 
 
+# start tkinter loop
 if __name__ == "__main__":
     root = tk.Tk()
     App(root)

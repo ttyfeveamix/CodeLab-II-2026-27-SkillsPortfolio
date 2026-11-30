@@ -4,15 +4,18 @@ from PIL import ImageTk, Image
 import os
 import random
 
+# resolve resource directories relative to this script
 base_dir = os.path.dirname(os.path.abspath(__file__))
 img_dir = os.path.join(base_dir, "resources", "images")
 
+# main window setup
 root = Tk()
 root.title("Alexa, Tell Me a Joke")
 root.geometry("1280x720")
 root.minsize(640, 360)
 root.config(bg="#2b0408")
 
+# load window icon if available
 icon_path = os.path.join(img_dir, "jokes-transparent-stamp-red-grunge-png-rubber-seal-408533477.webp")
 if os.path.exists(icon_path):
     try:
@@ -21,6 +24,7 @@ if os.path.exists(icon_path):
     except Exception:
         pass
 
+# load raw background image for dynamic scaling
 bg_raw = None
 bg_path = os.path.join(img_dir, "alexa_background_1080p_clean.png")
 if os.path.exists(bg_path):
@@ -29,6 +33,7 @@ if os.path.exists(bg_path):
     except Exception:
         bg_raw = None
 
+# joke and rating state
 jokes = []
 last_joke = -1
 punchline = ""
@@ -42,6 +47,7 @@ bg_photo = None
 label_photos = []
 
 
+# load question/answer jokes from randomJokes.txt
 def load_jokes():
     file_path = os.path.join(base_dir, "resources", "randomJokes.txt")
     if not os.path.exists(file_path):
@@ -60,6 +66,7 @@ def load_jokes():
         messagebox.showerror("Error", f"Could not read randomJokes.txt:\n{err}")
 
 
+# append average rating summary when ratings exist
 def get_avg_text(msg):
     if rating_count == 0:
         return msg
@@ -67,12 +74,14 @@ def get_avg_text(msg):
     return f"{msg}   Avg: {avg:.1f} ({rating_count})"
 
 
+# lock and clear star buttons between jokes
 def reset_stars():
     for b in stars:
         b.config(text="☆", fg="#9c8254", state=DISABLED)
     rating_label.config(text=get_avg_text("Not rated yet"))
 
 
+# pick a random joke without repeating the previous one
 def tell_joke():
     global last_joke, punchline, total_jokes, can_rate, rated
     if not jokes:
@@ -97,6 +106,7 @@ def tell_joke():
     reset_stars()
 
 
+# reveal punchline and enable star rating for the current joke
 def show_punchline():
     global can_rate
     if not punchline:
@@ -111,6 +121,7 @@ def show_punchline():
         rating_label.config(text=get_avg_text("Not rated yet"))
 
 
+# record a 1-5 rating once per joke and update average
 def rate_joke(score):
     global rating_sum, rating_count, rated
     if not can_rate or rated:
@@ -131,6 +142,7 @@ def rate_joke(score):
     rating_label.config(text=get_avg_text(f"Rated {score}/5"))
 
 
+# crop matching background slice so label text sits seamlessly over bg
 def apply_label_crop(lbl, bg_im, x, y, w, h, sx, sy):
     px, py = int(x * sx), int(y * sy)
     pw, ph = max(1, int(w * sx)), max(1, int(h * sy))
@@ -142,6 +154,7 @@ def apply_label_crop(lbl, bg_im, x, y, w, h, sx, sy):
     lbl.place(x=px, y=py, width=pw, height=ph)
 
 
+# scale background, labels, buttons, and stars to window size
 def layout_ui(w, h):
     global bg_photo, label_photos
     if w < 50 or h < 50:
@@ -181,6 +194,7 @@ def layout_ui(w, h):
     apply_label_crop(keys_label, bg_im, 0, 611, 1280, 24, sx, sy)
     keys_label.config(font=("Georgia", max(8, int(10 * sf))))
 
+    # position main action buttons on the left panel
     b_font = ("Georgia", max(8, int(10 * sf)), "bold")
     for btn, bx, by, bw, bh in [
         (joke_btn, 175, 188, 205, 48),
@@ -192,6 +206,7 @@ def layout_ui(w, h):
         btn.config(font=b_font)
         btn.place(x=int(bx * sx), y=int(by * sy), width=int(bw * sx), height=int(bh * sy))
 
+    # position 1-5 rating star buttons
     s_font = ("Arial", max(10, int(16 * sf)))
     for i in range(5):
         stars[i].config(font=s_font)
@@ -203,12 +218,14 @@ def layout_ui(w, h):
         )
 
 
+# relayout when the main window is resized
 def on_resize(event):
     if event.widget is not root:
         return
     layout_ui(event.width, event.height)
 
 
+# toggle fullscreen mode and update button label
 def toggle_fullscreen():
     state = not root.attributes("-fullscreen")
     root.attributes("-fullscreen", state)
@@ -217,6 +234,7 @@ def toggle_fullscreen():
     layout_ui(root.winfo_width(), root.winfo_height())
 
 
+# exit fullscreen when Escape is pressed
 def close_fullscreen(event):
     if root.attributes("-fullscreen"):
         root.attributes("-fullscreen", False)
@@ -225,11 +243,13 @@ def close_fullscreen(event):
         layout_ui(root.winfo_width(), root.winfo_height())
 
 
+# ask confirmation before closing the app
 def quit_program():
     if messagebox.askyesno("Quit", "Are you sure you want to quit?"):
         root.destroy()
 
 
+# keyboard shortcuts for jokes, punchline, rating, fullscreen and quit
 def key_event(event):
     k = event.keysym.lower()
     if k in ("return", "n"):
@@ -244,6 +264,7 @@ def key_event(event):
         quit_program()
 
 
+# background and display labels
 bg_label = Label(root, bg="#2b0408", bd=0, highlightthickness=0)
 bg_label.place(x=0, y=0, width=1280, height=720)
 
@@ -255,6 +276,7 @@ rate_title = Label(root, text="Rate this joke", bg="#2b0408", fg="#f5e6c4", bd=0
 rating_label = Label(root, text="Not rated yet", bg="#2b0408", fg="#d8c39e", bd=0, highlightthickness=0)
 keys_label = Label(root, text="Enter = joke  •  P = punchline  •  N = next  •  1–5 = rate  •  F11 = full screen  •  Q = quit", bg="#2b0408", fg="#e5be6a", bd=0, highlightthickness=0)
 
+# action and rating buttons
 joke_btn = Button(root, text="Alexa, Tell Me a Joke", bg="#d4ad64", fg="#260507", command=tell_joke)
 punch_btn = Button(root, text="Show Punchline", bg="#8c7244", fg="#3b2c14", state=DISABLED, command=show_punchline)
 next_btn = Button(root, text="Next Joke", bg="#d4ad64", fg="#260507", command=tell_joke)
@@ -273,10 +295,12 @@ stars = [
     for i in range(5)
 ]
 
+# bind window resize, shortcuts, and Escape
 root.bind("<Configure>", on_resize)
 root.bind("<Key>", key_event)
 root.bind("<Escape>", close_fullscreen)
 
+# load jokes, set initial layout, and start main loop
 load_jokes()
 if not jokes:
     joke_btn.config(state=DISABLED)

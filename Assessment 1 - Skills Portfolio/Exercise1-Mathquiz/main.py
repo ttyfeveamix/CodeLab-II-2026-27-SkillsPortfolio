@@ -4,6 +4,7 @@ import json
 import os
 import random
 
+# set up pygame audio if available so missing sound files still let the quiz run
 try:
     import pygame
     pygame.mixer.init()
@@ -11,23 +12,28 @@ try:
 except Exception:
     audio_ok = False
 
+# main window setup for the quiz app
 root = Tk()
 root.title("Maths Quiz")
 root.geometry("900x550")
 root.minsize(640, 360)
+# allow window resizing with mouse and native title-bar controls
 root.resizable(True, True)
 
+# colour palette
 CREAM = "#F2D9D4"
 DARK = "#2E0000"
 BUTTON = "#4A0A0A"
 SELECTED_BG = "#8B3939"
 RED_BTN = "#9E1B1B"
 
+# resolve base directory so resource paths work regardless of run location
 base_dir = os.path.dirname(os.path.abspath(__file__))
 img_dir = os.path.join(base_dir, "Resources", "Images")
 snd_dir = os.path.join(base_dir, "Resources", "Audio")
 best_file = os.path.join(base_dir, "best_score.json")
 
+# load raw background images so they can resize cleanly with the window
 title_raw = Image.open(os.path.join(img_dir, "title.png"))
 diff_raw = Image.open(os.path.join(img_dir, "difficulty.png"))
 q_raw = Image.open(os.path.join(img_dir, "question.png"))
@@ -39,6 +45,7 @@ fs_icon = ImageTk.PhotoImage(fs_raw.resize((18, 18)))
 win_logo = ImageTk.PhotoImage(logo_raw)
 root.iconphoto(True, win_logo)
 
+# load sound effects and looping background music if audio is active
 correct_sfx = None
 wrong_sfx = None
 music_ok = False
@@ -63,6 +70,7 @@ if audio_ok:
         pass
 
 
+# load saved high score safely, defaulting to 0 if missing
 def load_best():
     try:
         with open(best_file, "r") as f:
@@ -71,14 +79,17 @@ def load_best():
         return 0
 
 
+# save new high score to disk
 def save_best(val):
     with open(best_file, "w") as f:
         json.dump({"best_score": val}, f)
 
 
+# main canvas holding backgrounds, text, and embedded widgets
 canvas = Canvas(root, width=900, height=550, bg=DARK, highlightthickness=0)
 canvas.pack(fill="both", expand=True)
 
+# tracking game and UI state
 difficulty = None
 q_num = 0
 score = 0
@@ -91,7 +102,7 @@ active_screen = "title"
 bg_canvas_id = None
 bg_photo = None
 last_win_size = (0, 0)
-positioned_items = []
+positioned_items = []  # stores (item_id, base_x, base_y) for resizing
 ans_entry = None
 fb_lbl = None
 q_meta_lbl = None
@@ -106,6 +117,7 @@ vol_lbl_id = None
 vol_cvs_id = None
 
 
+# register a canvas item using its 900x550 base coordinates
 def place_item(item_id, base_x, base_y):
     w = max(1, canvas.winfo_width() or 900)
     h = max(1, canvas.winfo_height() or 550)
@@ -114,6 +126,7 @@ def place_item(item_id, base_x, base_y):
     return item_id
 
 
+# return the PhotoImage resized to current canvas size for the active screen
 def get_scaled_bg(w, h):
     global bg_photo
     raw_map = {
@@ -128,6 +141,7 @@ def get_scaled_bg(w, h):
     return bg_photo
 
 
+# redraw custom volume slider bar and knob position
 def draw_slider(cvs, w, h, v):
     cvs.delete("all")
     pad = 12
@@ -140,6 +154,7 @@ def draw_slider(cvs, w, h, v):
     cvs.create_rectangle(knob_x - 7, mid_y - 9, knob_x + 7, mid_y + 9, fill=CREAM, outline=DARK, width=2)
 
 
+# update music volume and refresh slider/label text
 def set_vol(v):
     global vol
     vol = max(0, min(100, int(round(v))))
@@ -156,6 +171,7 @@ def set_vol(v):
             draw_slider(cvs, max(1, cvs.winfo_width()), max(1, cvs.winfo_height()), vol)
 
 
+# update background and existing item coordinates on window resize
 def handle_canvas_resize(event):
     global last_win_size
     new_size = (event.width, event.height)
@@ -172,6 +188,7 @@ def handle_canvas_resize(event):
         canvas.coords(item_id, int(base_x * sx), int(base_y * sy))
 
 
+# toggle fullscreen mode and refresh background/item layout
 def toggle_fs():
     global fullscreen
     fullscreen = not fullscreen
@@ -187,6 +204,18 @@ def toggle_fs():
         canvas.coords(item_id, int(base_x * sx), int(base_y * sy))
 
 
+# close the window and stop audio cleanly
+def quit_app():
+    if audio_ok:
+        try:
+            pygame.mixer.music.stop()
+            pygame.mixer.quit()
+        except Exception:
+            pass
+    root.destroy()
+
+
+# remove old canvas items and child widgets before switching pages
 def clear_screen():
     global bg_canvas_id, vol_lbl_id, vol_cvs_id
     positioned_items.clear()
@@ -199,6 +228,7 @@ def clear_screen():
             widget.destroy()
 
 
+# draw background, fullscreen button, and music slider on the active screen
 def add_top_controls():
     global vol_lbl_id, vol_cvs_id
     w = max(50, canvas.winfo_width() or 900)
@@ -219,6 +249,7 @@ def add_top_controls():
     vol_cvs = Canvas(root, width=150, height=30, bg=BUTTON, highlightthickness=1, highlightbackground=CREAM, bd=0, cursor="hand2")
     draw_slider(vol_cvs, 150, 30, vol)
 
+    # map mouse click/drag x-position to 0-100 volume range
     def on_drag(e):
         cw = max(1, vol_cvs.winfo_width())
         set_vol(((e.x - 12) / max(1, cw - 24)) * 100)
@@ -229,6 +260,7 @@ def add_top_controls():
     return bg_canvas_id
 
 
+# title screen
 def show_title():
     global active_screen, bg_canvas_id, difficulty
     difficulty = None
@@ -238,19 +270,22 @@ def show_title():
 
     place_item(
         canvas.create_text(
-            450, 257,
+            450, 245,
             text="Challenge yourself with 10 exciting maths\nquestions, test your problem-solving skills and\nsee how high you can score. Good luck!",
             font=("Georgia", 13), fill=CREAM, justify="center"
         ),
-        450, 257
+        450, 245
     )
 
     cont_btn_main = Button(root, text="C O N T I N U E", command=show_diff, bg=CREAM, fg=DARK, activebackground="#E8C5BE", activeforeground=DARK, font=("Georgia", 10), relief="flat", bd=0, cursor="hand2")
     help_btn_main = Button(root, text="H O W   T O   P L A Y", command=show_help, bg=BUTTON, fg=CREAM, activebackground=SELECTED_BG, activeforeground=CREAM, font=("Georgia", 9), relief="flat", bd=0, cursor="hand2")
-    place_item(canvas.create_window(450, 324, window=cont_btn_main, width=128, height=24), 450, 324)
-    place_item(canvas.create_window(450, 356, window=help_btn_main, width=148, height=24), 450, 356)
+    exit_btn_main = Button(root, text="E X I T", command=quit_app, bg=BUTTON, fg=CREAM, activebackground=SELECTED_BG, activeforeground=CREAM, font=("Georgia", 9), relief="flat", bd=0, cursor="hand2")
+    place_item(canvas.create_window(450, 314, window=cont_btn_main, width=128, height=24), 450, 314)
+    place_item(canvas.create_window(450, 346, window=help_btn_main, width=148, height=24), 450, 346)
+    place_item(canvas.create_window(450, 378, window=exit_btn_main, width=128, height=24), 450, 378)
 
 
+# instructions screen
 def show_help():
     global active_screen, bg_canvas_id
     active_screen = "help"
@@ -277,6 +312,7 @@ def show_help():
     place_item(canvas.create_window(450, 422, window=back_btn, width=128, height=24), 450, 422)
 
 
+# highlight chosen difficulty and update description text
 def pick_diff(level):
     global difficulty
     difficulty = level
@@ -299,6 +335,7 @@ def pick_diff(level):
     confirm_btn.config(state="normal", bg=CREAM, fg=DARK, activebackground="#E8C5BE", activeforeground=DARK)
 
 
+# difficulty selection screen
 def show_diff():
     global active_screen, bg_canvas_id, difficulty
     global diff_head, diff_desc, confirm_btn, btn_easy, btn_mod, btn_adv
@@ -328,6 +365,7 @@ def show_diff():
     place_item(canvas.create_window(450, 451, window=confirm_btn, width=128, height=24), 450, 451)
 
 
+# generate a maths question based on the selected difficulty
 def next_question():
     global ans, submitted
     submitted = False
@@ -335,6 +373,7 @@ def next_question():
     if difficulty == "EASY":
         a, b = random.randint(1, 9), random.randint(1, 9)
         op = random.choice(["+", "-"])
+        # avoid negative answers for subtraction
         if op == "-" and b > a:
             a, b = b, a
         ans = a + b if op == "+" else a - b
@@ -345,6 +384,7 @@ def next_question():
             a, b = random.randint(2, 12), random.randint(2, 12)
             ans = a * b
         else:
+            # build division from multiplication so the answer is always a whole number
             b, ans = random.randint(2, 12), random.randint(2, 12)
             a = b * ans
         txt = f"{a} {op} {b}"
@@ -360,6 +400,7 @@ def next_question():
     show_question_screen(f"{txt} = ?")
 
 
+# handle answer submission or advance to the next question
 def check_ans(event=None):
     global q_num, score, submitted
 
@@ -387,11 +428,12 @@ def check_ans(event=None):
             wrong_sfx.play()
         canvas.itemconfig(fb_lbl, text=f"Wrong! Correct answer: {ans}", fill="#F08080")
 
-    canvas.itemconfig(q_meta_lbl, text=f"QUESTION {q_num} OF 10     |     SCORE: {score}")
+    canvas.itemconfig(q_meta_lbl, text=f"{difficulty}     |     QUESTION {q_num} OF 10     |     SCORE: {score}")
     ans_entry.config(state="disabled")
     cont_btn.config(text="NEXT QUESTION", font=("Georgia", 8))
 
 
+# active question screen with difficulty title, answer box, and feedback label
 def show_question_screen(q_txt):
     global active_screen, bg_canvas_id, ans_entry, fb_lbl, q_meta_lbl, cont_btn
     active_screen = "question"
@@ -400,7 +442,8 @@ def show_question_screen(q_txt):
 
     close_btn = Button(root, text="X", command=show_title, bg=DARK, fg=CREAM, activebackground=DARK, activeforeground=CREAM, font=("Georgia", 13, "bold"), relief="flat", bd=0, cursor="hand2")
     place_item(canvas.create_window(775, 89, window=close_btn, width=30, height=28), 775, 89)
-    q_meta_lbl = place_item(canvas.create_text(450, 157, text=f"QUESTION {q_num} OF 10     |     SCORE: {score}", font=("Georgia", 11), fill=CREAM), 450, 157)
+    place_item(canvas.create_text(450, 112, text=f"{difficulty} LEVEL", font=("Georgia", 15, "bold"), fill=CREAM), 450, 112)
+    q_meta_lbl = place_item(canvas.create_text(450, 180, text=f"{difficulty}     |     QUESTION {q_num} OF 10     |     SCORE: {score}", font=("Georgia", 11), fill=CREAM), 450, 180)
     place_item(canvas.create_text(450, 237, text=q_txt, font=("Georgia", 27, "bold"), fill=CREAM), 450, 237)
     place_item(canvas.create_text(450, 327, text="Answer:", font=("Georgia", 17, "bold"), fill=CREAM), 450, 327)
 
@@ -415,6 +458,7 @@ def show_question_screen(q_txt):
     place_item(canvas.create_window(450, 457, window=cont_btn, width=128, height=24), 450, 457)
 
 
+# reset counters and start question 1
 def start_quiz():
     global q_num, score
     if difficulty is None:
@@ -424,6 +468,7 @@ def start_quiz():
     next_question()
 
 
+# final score screen with results title and best score tracking
 def show_results():
     global active_screen, bg_canvas_id, best_score
     active_screen = "results"
@@ -443,6 +488,7 @@ def show_results():
     else:
         msg = "Keep practising. You can improve!"
 
+    place_item(canvas.create_text(450, 112, text="RESULTS", font=("Georgia", 20, "bold"), fill=CREAM), 450, 112)
     place_item(canvas.create_text(450, 212, text="YOUR SCORE", font=("Georgia", 18, "bold"), fill=CREAM), 450, 212)
     place_item(canvas.create_text(450, 262, text=f"{score} / 100", font=("Georgia", 28), fill=CREAM), 450, 262)
     place_item(canvas.create_text(450, 315, text=msg, font=("Georgia", 13), fill=CREAM), 450, 315)
@@ -452,6 +498,7 @@ def show_results():
     place_item(canvas.create_window(444, 402, window=menu_btn, width=128, height=24), 444, 402)
 
 
+# bind resize and open title screen
 canvas.bind("<Configure>", handle_canvas_resize)
 show_title()
 root.mainloop()
